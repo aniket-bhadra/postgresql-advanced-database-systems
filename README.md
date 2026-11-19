@@ -36,6 +36,12 @@
     - [Master Summary](#master-summary)
     - [CTE + JOIN vs Correlated Subquery](#cte--join-vs-correlated-subquery)
 16. [Tricky Interview Questions](#tricky-interview-questions)
+17. [PostgreSQL-Only Features](#postgresql-only-features)
+    - [SERIAL & IDENTITY](#serial--identity)
+    - [RETURNING](#returning)
+    - [UPSERT (ON CONFLICT)](#upsert-on-conflict)
+    - [DISTINCT ON](#distinct-on)
+    - [JSONB](#jsonb)
 
 ---
 
@@ -50,20 +56,24 @@ We don't use Excel/Sheets for large or complex data because they become slow, do
 Both **MySQL** and **PostgreSQL** are **DBMS (Database Management Systems)** that let us create and manage databases and the data within them.
 
 They both **run as servers** on the system:
+
 - If installed as a **service**, they start automatically with system boot.
 - If **not installed as a service**, we need to start them manually.
 
 You can access these servers in 3 main ways:
 
 **CLI:**
+
 - MySQL → `mysql`
 - PostgreSQL → `psql`
 
 **GUI tools:**
+
 - MySQL → **MySQL Workbench**
 - PostgreSQL → **pgAdmin**, **DBeaver**
 
 **Programming language packages:**
+
 - Node.js: `mysql`, `mysql2` (MySQL), `pg` (PostgreSQL)
 - Python: `mysql-connector-python`, `PyMySQL` (MySQL), `psycopg2` (PostgreSQL)
 - PHP, Java, etc. supported for both.
@@ -90,6 +100,7 @@ That said, some cloud providers (like **Amazon RDS**, **Google Cloud SQL**) do o
   - **Manually navigate to or give full path** to `psql.exe`.
 
 So PostgreSQL has **2 ways** to use CLI:
+
 1. **SQL Shell (psql)** – shortcut that auto-runs `psql.exe`.
 2. **Normal terminal** – requires PATH or full path to `psql.exe`.
 
@@ -101,6 +112,7 @@ So PostgreSQL has **2 ways** to use CLI:
   - **Manually run `mysql.exe` using its full path** from your terminal.
 
 So MySQL has **only 1 way** to use CLI:
+
 - From a **terminal (cmd/PowerShell)** with PATH or full path.
 
 The PostgreSQL SQL Shell (psql) is essentially a shortcut that, behind the scenes, knows the full path to `psql.exe` and runs it directly.
@@ -316,10 +328,12 @@ Many-to-many relationships need at least 3 tables. Why?
 **Problem with storing in student table:**
 
 If we store which student takes which courses inside the student table:
+
 - Virat takes Math → user primary key repeated
 - Virat takes Geography → same primary key again → **not allowed**
 
 Or if we try storing like:
+
 - Virat takes Math, English
 - Rohit takes Math, Geography
 
@@ -328,10 +342,12 @@ Then later, if we want to find **which students are in Math**, we can't do that 
 **Problem with storing in course table:**
 
 If we try to store it inside the course table:
+
 - Physics has Virat
 - Physics has Rohit → **same course primary key repeated → not allowed**
 
 Or:
+
 - Physics → Rohit, Virat, Hardik
 - Math → Bhuvi, Rana
 
@@ -348,10 +364,12 @@ enrollment_id | student_id | course_id
 ```
 
 Here:
+
 - `student_id` and `course_id` can **repeat**.
 - But `enrollment_id` is always **unique** — so we can maintain the **primary key** properly.
 
 Even if **Virat takes the same course again**, it's still a **different enrollment**:
+
 - Virat takes Math → Enrollment ID 1
 - Virat takes Math again → Enrollment ID 4 (new row)
 
@@ -360,6 +378,7 @@ So even though student ID and course ID are repeated, the **combination** of stu
 **Why 1-to-Many Only Needs 2 Tables:**
 
 In 1-to-many (like Users and Orders), if we try to store "who ordered what" inside the user table:
+
 - Virat ordered Phone
 - Virat ordered Laptop → **user primary key repeated → not allowed**
 
@@ -374,12 +393,14 @@ order_id | user_id | item
 ```
 
 Here:
+
 - The same `user_id` can repeat.
 - But each order gets a unique `order_id`.
 
 Even if Virat orders the **same item again**, it's a **new order**, so it gets a **new order ID**. Because **each order belongs to one user only**, this setup works fine with **just two tables**. No need for a third table.
 
 But in the case of **courses**, since **one course has multiple users**, and **one user has multiple courses**, we **must use a third table** to:
+
 1. Avoid repeating primary keys
 2. Store each unique (student, course) pair
 3. Query everything easily (like all courses by a student, or all students in a course)
@@ -401,6 +422,7 @@ Now we can **operate on that result just like a normal table**.
 ## GROUP BY + COALESCE + ROLLUP
 
 When grouping:
+
 1. First, run the query.
 2. Look at which column values are **repeated**.
 3. Group by that column.
@@ -508,6 +530,7 @@ SELECT * FROM dept_max_sal_emp('HR');
 ```
 
 > **Notes:**
+>
 > 1. In `RETURNS` and `SELECT`, use **real column names**.
 > 2. Use **aliases (`e.`)** to avoid name clashes.
 
@@ -518,6 +541,7 @@ SELECT * FROM dept_max_sal_emp('HR');
 Used for **advanced row-level analysis** without collapsing rows (unlike `GROUP BY`).
 
 Always need `OVER()`. Inside `OVER()`, only these 2:
+
 - `ORDER BY` → to define row sequence
 - `PARTITION BY` → to divide data into groups
 
@@ -552,6 +576,7 @@ FROM employees;
 ```
 
 **Use window functions when you need:**
+
 - Row-wise ranking
 - Running totals
 - Comparing current row with next/previous row
@@ -703,3 +728,112 @@ FROM employees
 GROUP BY dept
 HAVING COUNT(*) = COUNT(DISTINCT salary);
 ```
+
+---
+
+## PostgreSQL-Only Features
+
+> 🔗 These are things PostgreSQL does that MySQL either can't do or does differently. They are the reason many backend developers pick Postgres.
+
+### SERIAL & IDENTITY
+
+Postgres has no `AUTO_INCREMENT`. Instead, we use `SERIAL` or (the modern way) an `IDENTITY` column.
+
+```sql
+-- Old/common way
+CREATE TABLE person (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(100)
+);
+
+-- Modern, SQL-standard way (recommended)
+CREATE TABLE person (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name VARCHAR(100)
+);
+```
+
+- `SERIAL` secretly creates a **sequence** and sets it as the column's default.
+- `GENERATED ALWAYS` → you can't manually insert an id. `GENERATED BY DEFAULT` → you can.
+- MySQL equivalent: `AUTO_INCREMENT`
+
+### RETURNING
+
+Get the affected row back **in the same query** — no second `SELECT` needed.
+
+```sql
+INSERT INTO employees (fname, lname, dept, salary)
+VALUES ('Raj', 'Sharma', 'IT', 50000)
+RETURNING emp_id;
+
+UPDATE employees SET salary = 60000 WHERE emp_id = 1 RETURNING *;
+
+DELETE FROM employees WHERE emp_id = 5 RETURNING fname, lname;
+```
+
+✅ Very useful in Node.js (`pg`): after inserting a user, you instantly get the new `id` back to send in the API response.
+❌ MySQL doesn't support `RETURNING` (you'd need `LAST_INSERT_ID()` and another query).
+
+### UPSERT (ON CONFLICT)
+
+**UPSERT = UPDATE + INSERT**: insert the row, but if it already exists, update it (or skip it).
+
+```sql
+-- If emp_id 1 already exists → update salary, else insert
+INSERT INTO employees (emp_id, fname, salary)
+VALUES (1, 'Raj', 70000)
+ON CONFLICT (emp_id)
+DO UPDATE SET salary = EXCLUDED.salary;
+
+-- If it already exists → just ignore, no error
+INSERT INTO employees (emp_id, fname, salary)
+VALUES (1, 'Raj', 70000)
+ON CONFLICT (emp_id) DO NOTHING;
+```
+
+- `EXCLUDED` → refers to the **new row you tried to insert**.
+- The conflict column must have a **UNIQUE** or **PRIMARY KEY** constraint.
+- MySQL equivalent: `INSERT ... ON DUPLICATE KEY UPDATE`
+
+### DISTINCT ON
+
+Keeps only the **first row of each group**, based on the `ORDER BY`. A short alternative to window functions.
+
+```sql
+-- Highest paid employee in each department
+SELECT DISTINCT ON (dept) fname, lname, dept, salary
+FROM employees
+ORDER BY dept, salary DESC;
+```
+
+- Step 1: sort by `dept`, then by `salary DESC`
+- Step 2: for each `dept`, keep only the **first** row (= highest salary)
+- ⚠️ `ORDER BY` must **start with** the same column(s) used in `DISTINCT ON`.
+- Same result as `ROW_NUMBER() OVER (PARTITION BY dept ORDER BY salary DESC) = 1`, but shorter.
+
+### JSONB
+
+Postgres can store **JSON documents inside a column** and still query them with SQL, which gives a MongoDB-like flexibility inside a relational DB.
+
+```sql
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(100),
+  data JSONB
+);
+
+INSERT INTO users (name, data)
+VALUES ('Virat', '{"city": "Delhi", "role": "admin", "skills": ["js", "sql"]}');
+
+-- -> returns JSON, ->> returns plain text
+SELECT data->>'city' FROM users;
+
+-- Filter by JSON content (@> = "contains")
+SELECT name FROM users WHERE data @> '{"role": "admin"}';
+
+-- Speed it up with a GIN index
+CREATE INDEX idx_users_data ON users USING GIN (data);
+```
+
+- `JSON` stores raw text; **`JSONB` stores binary** → faster to query and can be indexed. Prefer `JSONB`.
+- Use JSONB for flexible/optional data. Keep important, frequently-queried fields as **normal columns**.
